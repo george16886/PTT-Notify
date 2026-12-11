@@ -15,9 +15,14 @@ const SEEN_SHEET = '已通知';
 const MAX_SEEN = 5000;          // 已通知紀錄保留筆數
 const TRIGGER_MINUTES = 5;      // 檢查頻率（1, 5, 10, 15, 30）
 
+// 關鍵字可用空白隔開多個詞，標題須全部包含（不分大小寫）。
+// PTT 搜尋會把空白當成詞的一部分，所以只用最長的詞搜尋，其餘在本機過濾
+const keywordTerms_ = v => v.split(/\s+/).filter(Boolean);
+const matchesKeywords_ = (title, v) => keywordTerms_(v).every(t => title.toLowerCase().includes(t.toLowerCase()));
+
 // 類型 → PTT 搜尋語法
 const RULE_TYPES = {
-  '關鍵字': v => v,
+  '關鍵字': v => keywordTerms_(v).reduce((a, b) => (b.length > a.length ? b : a)),
   '作者': v => 'author:' + v,
   '推文數': v => 'recommend:' + v,
 };
@@ -57,6 +62,7 @@ function run_() {
     const firstRun = !inited.has(rule.key);
     parseList_(res.getContentText()).forEach(post => {
       if (rule.type === '推文數' && post.score < Number(rule.value)) return;
+      if (rule.type === '關鍵字' && keywordTerms_(rule.value).length > 1 && !matchesKeywords_(post.title, rule.value)) return;
       const seenKey = rule.key + '#' + post.id;
       if (seen.has(seenKey)) return;
       if (firstRun) {

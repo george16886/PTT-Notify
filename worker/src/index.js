@@ -26,9 +26,14 @@ const EXCERPT_LENGTH = 150;       // 通知中內文摘錄的字數
 // 可選的檢查間隔（分鐘），都能整除 60，排程每分鐘觸發時以「分鐘數 % 間隔」判斷是否輪到
 const INTERVALS = [1, 2, 5, 10, 15, 30, 60];
 
+// 關鍵字可用空白隔開多個詞，標題須全部包含（不分大小寫）。
+// PTT 搜尋會把空白當成詞的一部分，所以只用最長的詞搜尋，其餘在本機過濾
+const keywordTerms = v => v.split(/\s+/).filter(Boolean);
+const matchesKeywords = (title, v) => keywordTerms(v).every(t => title.toLowerCase().includes(t.toLowerCase()));
+
 // 類型 → PTT 搜尋語法
 const RULE_TYPES = {
-  '關鍵字': v => v,
+  '關鍵字': v => keywordTerms(v).reduce((a, b) => (b.length > a.length ? b : a)),
   '作者': v => 'author:' + v,
   '推文數': v => 'recommend:' + v,
 };
@@ -44,6 +49,7 @@ const HELP = `<b>PTT Notify</b>
 /add 看板 類型 條件值 — 新增規則
 　類型：關鍵字 / 作者 / 推文數
 　例：<code>/add Stock 關鍵字 台積電</code>
+　　　<code>/add Lifeismoney 關鍵字 日本 esim</code>（標題同時包含兩個詞）
 　　　<code>/add Stock 推文數 50</code>
 /del 序號 — 刪除規則（序號見 /list）
 /off 序號、/on 序號 — 暫停 / 恢復規則
@@ -283,7 +289,7 @@ async function check(env, { chat = null, now = Date.now() } = {}) {
   const seen = new Set(seenRows.map(r => r.rule_id + '#' + r.post_id));
 
   // 相同的搜尋條件（不同使用者）只抓一次
-  const queryKey = rule => `${rule.board.toLowerCase()}|${rule.type}|${rule.value}`;
+  const queryKey = rule => `${rule.board.toLowerCase()}|${rule.type}|${RULE_TYPES[rule.type](rule.value).toLowerCase()}`;
   const pending = new Map();
   rules.forEach(rule => {
     const key = queryKey(rule);
@@ -304,6 +310,7 @@ async function check(env, { chat = null, now = Date.now() } = {}) {
     }
     list.forEach(post => {
       if (rule.type === '推文數' && post.score < Number(rule.value)) return;
+      if (rule.type === '關鍵字' && keywordTerms(rule.value).length > 1 && !matchesKeywords(post.title, rule.value)) return;
       if (seen.has(rule.id + '#' + post.id)) return;
       if (!rule.initialized) {
         newSeen.push([rule.id, post.id]);
