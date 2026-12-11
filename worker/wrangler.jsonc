@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ptt-notify",
+  // 固定部署到這個 Cloudflare 帳號，避免 wrangler 登入成其他帳號時部署到錯的地方（自架請改成你的帳號 ID）
+  "account_id": "928857372cfff33e2c9fee935ecc5154",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
   // 檢查頻率（UTC cron），最短每分鐘
